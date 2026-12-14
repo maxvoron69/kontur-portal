@@ -10,6 +10,12 @@
 
 mkdir -p /app/runtime
 
+# Публичный адрес портала (за nginx с HTTPS), например https://example.ru.
+EXTRA=""
+if [ -n "$PORTAL_PUBLIC_URL" ]; then
+  EXTRA="--public-url $PORTAL_PUBLIC_URL"
+fi
+
 DB=/app/runtime/portal.sqlite3
 
 if [ ! -f "$DB" ] && [ -z "$PORTAL_TRAINING_PASSWORD" ]; then
@@ -25,9 +31,9 @@ if [ ! -f "$DB" ]; then
   # Первое создание базы: пароль передаётся в штатные два скрытых запроса
   # сервера через stdin, нигде не печатается и не сохраняется в файлах.
   printf '%s\n%s\n' "$PORTAL_TRAINING_PASSWORD" "$PORTAL_TRAINING_PASSWORD" \
-    | python server.py --port 8775 --data-dir /app/runtime &
+    | python server.py --port 8775 --data-dir /app/runtime $EXTRA &
 else
-  python server.py --port 8775 --data-dir /app/runtime &
+  python server.py --port 8775 --data-dir /app/runtime $EXTRA &
 fi
 
 socat TCP4-LISTEN:8776,bind=0.0.0.0,fork,reuseaddr TCP4:127.0.0.1:8775 &

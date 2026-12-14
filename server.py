@@ -240,12 +240,21 @@ def fields(data, allowed):
 
 class PortalServer(ThreadingHTTPServer):
     daemon_threads = True
-    def __init__(self, address, db, web):
+    def __init__(self, address, db, web, public_url=None):
         self.db, self.web = Path(db), Path(web)
         self.mail_dir = self.db.parent / "mail"
         super().__init__(address, Handler)
-        self.origin = f"http://127.0.0.1:{self.server_port}"
-        self.authority = f"127.0.0.1:{self.server_port}"
+        if public_url:
+            # Публичный режим за nginx с HTTPS: адрес портала задаёт запускающий.
+            parts = urlsplit(public_url)
+            scheme = parts.scheme or "http"
+            self.origin = f"{scheme}://{parts.netloc}"
+            self.authority = parts.netloc
+            self.secure = scheme == "https"
+        else:
+            self.origin = f"http://127.0.0.1:{self.server_port}"
+            self.authority = f"127.0.0.1:{self.server_port}"
+            self.secure = False
         # Constant fake verification prevents a cheap username-existence shortcut.
         self.fake_salt = secrets.token_bytes(16)
         self.fake_hash = password_hash(secrets.token_urlsafe(24), self.fake_salt)
@@ -275,10 +284,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if getattr(self.server, "secure", False):
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
 
     def check_host(self):
         if self.headers.get("Host") != self.server.authority:
-            raise ApiError(403, "Откройте портал по адресу 127.0.0.1, указанному при запуске.")
+            raise ApiError(403, f"Откройте портал по адресу {self.server.authority}, указанному при запуске.")
+
+    def client_ip(self):
+        # За nginx реальный адрес клиента приходит в X-Forwarded-For; берём первый.
+        forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        return forwarded or self.client_address[0]
 
     def json_body(self):
         if self.headers.get("Origin") != self.server.origin:
@@ -332,10 +348,11 @@ class Handler(BaseHTTPRequestHandler):
         token = secrets.token_urlsafe(32)
         con.execute("INSERT INTO sessions VALUES(?,?,?)",
                     (hashlib.sha256(token.encode()).hexdigest(), row["id"], now + SESSION_SECONDS))
-        return f"portal_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_SECONDS}"
+        secure = "; Secure" if getattr(self.server, "secure", False) else ""
+        return f"portal_session={token}; HttpOnly; SameSite=Strict{secure}; Path=/; Max-Age={SESSION_SECONDS}"
 
     def limit(self, name, maximum):
-        now, bucket = int(time.time()), f"{name}:{self.client_address[0]}"
+        now, bucket = int(time.time()), f"{name}:{self.client_ip()}"
         with connect(self.server.db) as con:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute("SELECT * FROM attempts WHERE bucket=?", (bucket,)).fetchone()
@@ -394,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
         # Per-address limit is deliberately small for this local training service.
         with connect(self.server.db) as con:
             con.execute("BEGIN IMMEDIATE")
-            bucket = self.client_address[0]
+            bucket = self.client_ip()
             row = con.execute("SELECT * FROM attempts WHERE bucket=?", (bucket,)).fetchone()
             if row and row["started"] > now - 60 and row["count"] >= 12:
                 raise ApiError(429, "Слишком много попыток. Подождите минуту.")
@@ -675,6 +692,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description="Локальная серверная основа клиентского портала")
     parser.add_argument("--port", type=int, default=8775)
+    parser.add_argument("--host", default="127.0.0.1", help="адрес прослушивания; 0.0.0.0 для работы за nginx")
+    parser.add_argument("--public-url", default="", help="публичный адрес портала, например https://example.ru")
     parser.add_argument("--data-dir", type=Path, default=Path(__file__).resolve().parent/"runtime")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
@@ -698,7 +717,8 @@ def main():
         with connect(db) as con:
             migrate(con)
     try:
-        server = PortalServer(("127.0.0.1", args.port), db, Path(__file__).resolve().parent/"web")
+        server = PortalServer((args.host, args.port), db, Path(__file__).resolve().parent/"web",
+                              public_url=args.public_url or None)
     except OSError:
         parser.error("Порт занят. Запустите с --port 8776 и используйте новый адрес.")
     print(f"Учебный портал: {server.origin}")
