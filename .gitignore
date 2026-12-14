@@ -1,0 +1,8 @@
+runtime/
+__pycache__/
+.env
+.v2c/
+.video_agent/
+out/
+*.zip
+tmp*.log
