@@ -1,0 +1,29 @@
+services:
+  portal:
+    build: .
+    image: kontur-portal:local
+    container_name: kontur-portal
+    # Внешний порт как при обычном запуске: 127.0.0.1:8775 (только этот
+    # компьютер). Внутри контейнера мост socat слушает 8776.
+    ports:
+      - "127.0.0.1:8775:8776"
+    volumes:
+      # Заявки, сообщения и входы живут в папке runtime, как при обычном
+      # запуске: перезапуск контейнера данные сохраняет.
+      - ./runtime:/app/runtime
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8775/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # Почта (по желанию). Раскомментируйте и впишите свои значения сами;
+    # пароль приложения нигде не печатается и в исходники не попадает.
+    # environment:
+    #   PORTAL_SMTP_HOST: smtp.yandex.ru
+    #   PORTAL_SMTP_PORT: "587"
+    #   PORTAL_SMTP_TLS: starttls
+    #   PORTAL_SMTP_USER: ваш_ящик@yandex.ru
+    #   PORTAL_SMTP_FROM: ваш_ящик@yandex.ru
+    #   PORTAL_SMTP_PASSWORD: пароль-приложения
