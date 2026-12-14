@@ -1,0 +1,5 @@
+# Все текстовые файлы — с LF: docker-entrypoint.sh должен работать
+# в контейнере и после checkout на Windows.
+* text=auto eol=lf
+# Пакетный файл Windows оставляем без конвертации.
+*.cmd -text
