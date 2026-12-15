@@ -36,9 +36,12 @@ host (smtp.yandex.ru), порт (587), TLS (starttls) и ящик отправи
 
 Какие файлы изменены
 Интерфейс собран в трёх файлах: web/index.html, web/app.js, web/style.css.
-Не изменялись: server.py, check_access.py, web/operator.html, web/operator.js,
-Запустить.cmd. Модель в самом портале не используется: только HTML/CSS/
-JavaScript, без внешних библиотек, шрифтов, аналитики и сетевых вызовов.
+С разрешения пользователя также изменены (2026-12-15): server.py — публичный
+режим за nginx (--public-url, Secure-cookie, HSTS, X-Forwarded-For; локальный
+режим работает как раньше) и web/operator.html — только текст верхней плашки.
+Не изменялись: check_access.py, web/operator.js, Запустить.cmd. Модель в самом
+портале не используется: только HTML/CSS/JavaScript, без внешних библиотек,
+шрифтов, аналитики и сетевых вызовов.
 
 Запуск
 1. Условия подготовки: Python 3.10+; DeepSeek Harness настроен только для
