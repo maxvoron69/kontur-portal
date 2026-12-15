@@ -141,3 +141,10 @@ style.css, operator.html, operator.js), Запустить.cmd, README.txt, REPO
   сертификата и падает CRYPT_E_NO_REVOCATION_CHECK — у Let's Encrypt с 2025
   года нет OCSP; браузеры проверяют отзыв мягко и сайт открывают. Для CLI
   использовать curl --ssl-no-revoke.
+
+Дополнение 2026-12-15 (почта на VPS): включена отправка писем через smtp.yandex.ru
+для публичной версии на VPS: несекретные PORTAL_SMTP_HOST/PORT/TLS/USER/FROM заданы
+в docker-compose.override.yml на сервере, пароль приложения — в отдельном файле
+mail.env (chmod 600, подключён через env_file, в репозиторий не попадает —
+добавлен в .gitignore). Пароль вводит пользователь сам на сервере, агенту он
+не передаётся. Локальная Windows-версия продолжала работать через setx без изменений.

@@ -7,3 +7,5 @@ out/
 *.zip
 tmp*.log
 .idea/
+mail.env
+*.env
